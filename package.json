@@ -1,0 +1,81 @@
+{
+  "name": "hedong-smart-pricing-system",
+  "version": "4.1.0",
+  "description": "华东办公 - 企业版 (Windows 7兼容版)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "NODE_ENV=development electron .",
+    "build": "electron-builder",
+    "build-win": "electron-builder --win",
+    "dist": "electron-builder --publish=never",
+    "generate-key": "node tools/generate-license.js",
+    "admin": "node tools/admin-panel.js"
+  },
+  "keywords": [
+    "pricing",
+    "quotation",
+    "excel",
+    "electron",
+    "enterprise"
+  ],
+  "author": "菏泽森威网络科技有限公司",
+  "license": "Commercial",
+  "devDependencies": {
+    "electron": "^21.4.4",
+    "electron-builder": "^24.6.4"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "crypto": "^1.0.1",
+    "express": "^4.18.2",
+    "node-machine-id": "^1.1.12",
+    "uuid": "^9.0.0",
+    "xlsx": "^0.18.5"
+  },
+  "build": {
+    "appId": "com.hedong.pricing.system.enterprise",
+    "productName": "华东办公",
+    "directories": {
+      "output": "dist"
+    },
+    "asar": true,
+    "asarUnpack": [],
+    "files": [
+      "**/*",
+      "!node_modules/**/*",
+      "node_modules/xlsx/**/*",
+      "node_modules/node-machine-id/**/*",
+      "node_modules/uuid/**/*",
+      "node_modules/bcryptjs/**/*",
+      "用户手册.html"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon_256x256.ico",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "华东办公",
+      "installerIcon": "assets/icon_256x256.ico",
+      "uninstallerIcon": "assets/icon_256x256.ico"
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "name": "hedong-smart-pricing-system",
+  "version": "4.1.0",
+  "description": "菏泽华东智能货物报价系统 - 企业版 (稳定版)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "NODE_ENV=development electron .",
+    "build": "electron-builder",
+    "build-win": "electron-builder --win",
+    "dist": "electron-builder --publish=never",
+    "generate-key": "node tools/generate-license.js",
+    "admin": "node tools/admin-panel.js"
+  },
+  "keywords": [
+    "pricing",
+    "quotation",
+    "excel",
+    "electron",
+    "enterprise"
+  ],
+  "author": "菏泽森威网络科技有限公司",
+  "license": "Commercial",
+  "devDependencies": {
+    "electron": "^22.3.27",
+    "electron-builder": "^24.6.4"
+  },
+  "dependencies": {
+    "node-machine-id": "^1.1.12",
+    "xlsx": "^0.18.5",
+    "express": "^4.18.2",
+    "uuid": "^9.0.0",
+    "bcrypt": "^5.1.0"
+  },
+  "build": {
+    "appId": "com.hedong.pricing.system.enterprise",
+    "productName": "菏泽华东智能货物报价系统",
+    "directories": {
+      "output": "dist"
+    },
+    "asar": true,
+    "asarUnpack": [],
+    "encryption": {
+      "key": "HuadongQuoteSystem2024!@#",
+      "algorithm": "aes-256-cbc"
+    },
+    "files": [
+      "**/*",
+      "!node_modules/**/*",
+      "node_modules/xlsx/**/*",
+      "node_modules/node-machine-id/**/*",
+      "node_modules/uuid/**/*",
+      "node_modules/bcrypt/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "华东智能报价系统",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    }
+  }
+} 

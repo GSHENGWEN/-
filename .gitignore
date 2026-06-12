@@ -1,0 +1,15 @@
+# 依赖
+node_modules/
+
+# 构建输出
+dist/
+
+# 工具目录
+.qoder/
+
+# 备份文件（Git 已帮你管理版本，不再需要手工备份）
+*.bak-*
+
+# 系统文件
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,427 @@
+        // 渲染结果表格
+        function renderResultsTable() {
+            // 清除DOM缓存，因为表格内容已更新
+            cachedResultsTable = null;
+            cachedTableRows = null;
+            const tableHTML = `
+                <div class="results-container">
+                    <table class="results-table">
+                        <thead>
+                            <tr>
+                                <th class="column-goods">货物名称</th>
+                                <th class="column-price-spec">价目表技术参数</th>
+                                <th class="column-demand-spec">需求表技术参数</th>
+                                <th class="column-price">单价</th>
+                                <th class="column-notes">备注</th>
+                                <th class="column-copy">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${results.map((item, index) => {
+                                // 检查是否为大标题行
+                                if (item.isTitleRow) {
+                                    return `
+                                        <tr class="title-row">
+                                            <td colspan="6" class="title-cell">
+                                                <div class="title-content">
+                                                    <span class="title-text">${item.goodsName}</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    `;
+                                }
+                                
+                                return `
+                                <tr class="${item.isEmptyRow ? 'empty-row' : ''}${item.isUnmatched ? ' unmatch-row' : ''}${item.isFullMatch ? ' full-match-row' : ''}${item.isSpecMatch ? ' spec-match-row' : ''}${item.hasMultiMatch && !item.isFullMatch && !item.isSpecMatch && !item.isUnmatched ? ' multi-match-row' : ''}${item.isPartialMatch ? ' partial-match-row' : ''}">
+                                    <td class="column-goods">
+                                        <div class="goods-name-container">
+                                            ${item.goodsName}
+                                            ${!item.isEmptyRow ? `<button class="copy-goods-btn" title="复制名称" data-goods="${item.goodsName}">📋</button>` : ''}
+                                            ${(item.isPartialMatch || !item.matched) && !item.isEmptyRow ? `<button class="search-btn" title="在B区域搜索" data-index="${index}" data-goods="${item.goodsName}">🔍</button>` : ''}
+                                        </div>
+                                        ${item.isFullMatch ? '<div style="color:#27ae60;font-weight:bold;font-size:14px;margin-top:3px;">✓ 完全匹配</div>' : ''}
+                                        ${item.isSpecMatch ? '<div style="color:#3498db;font-weight:bold;font-size:14px;margin-top:3px;">🔧 规格匹配</div>' : ''}
+                                        ${item.isUnmatched ? '<div style="color:#e74c3c;font-weight:bold;font-size:14px;margin-top:3px;">未匹配</div>' : ''}
+                                        ${item.isUnmatched && item.similarNames && item.similarNames.length > 0 ? `
+                                            <div style="margin-top:6px;padding:6px 8px;background:#fff7ec;border:1px dashed #f39c12;border-radius:4px;">
+                                                <div style="color:#b9770e;font-size:12px;font-weight:bold;margin-bottom:3px;">💡 近似货物名称提示：</div>
+                                                ${item.similarNames.map(s => `
+                                                    <div style="color:#7d6608;font-size:12px;line-height:1.6;" title="来源：${s.source || ''}">
+                                                        · ${s.name} <span style="color:#999;">(相似度${(s.similarity * 100).toFixed(0)}%)</span>
+                                                    </div>
+                                                `).join('')}
+                                            </div>
+                                        ` : ''}
+                                        ${item.syncedFrom !== undefined ? `<div style="color:#27ae60;font-weight:bold;font-size:12px;margin-top:3px;"><span class="synced-badge">已同步</span> 来自第${item.syncedFrom + 1}行</div>` : ''}
+                                        ${isDeveloperMode ? `<button class="debug-btn" onclick="showDebugInfo(${index})" title="查看匹配调试信息">
+                                            🔍
+                                        </button>` : ''}
+
+                                        ${item.hasUnitMismatch && !item.hasMultiMatch ? 
+                                            '<div class="unit-match-indicator unit-mismatched">单位不匹配</div>' : ''
+                                        }
+                                        ${!item.matched && item.matchReason && !item.isUnmatched ? `<div style="color:#e74c3c;font-size:12px;margin-top:3px;">${item.matchReason}</div>` : ''}
+                                    </td>
+                                    <td class="column-price-spec">
+                                        <div class="tech-spec-content">
+                                                                                            ${item.hasMultiMatch ? 
+                                                (() => {
+                                                    // 按匹配度排序
+                                                    const sortedSpecs = [...item.priceTechSpec].sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));
+                                                    const bestMatch = sortedSpecs[0];
+                                                    const matchCount = sortedSpecs.length;
+                                                    
+                                                    // 如果是完全匹配，对匹配项进行去重后再展示
+                                                    if (item.isFullMatch) {
+                                                        const uniqueFullMatchSpecs = removeDuplicateSpecs(sortedSpecs);
+                                                        // 如果去重后只有一个匹配项，显示为单项匹配格式，并更新hasMultiMatch属性
+                                                        if (uniqueFullMatchSpecs.length === 1) {
+                                                            // 更新hasMultiMatch属性为false
+                                                            results[index].hasMultiMatch = false;
+                                                            return `<div style="display:flex;align-items:center;gap:8px;">
+                                                                <span>${highlightSpecText(uniqueFullMatchSpecs[0].spec, uniqueFullMatchSpecs[0].matchedSpecs, true) || '无匹配数据'}</span>
+                                                                ${(item.hasUnitMismatch || (!item.matched && !item.isFuzzyNameMatch)) && uniqueFullMatchSpecs[0].unit ? ` <span class="unit-display">(${uniqueFullMatchSpecs[0].unit})</span>` : ''}
+                                                                <span style="color:#27ae60;font-weight:bold;">✓</span>
+                                                            </div>`;
+                                                        } else {
+                                                            // 多个匹配项，使用折叠显示
+                                                            return `
+                                                                <div class="multi-match-container">
+                                                                    ${uniqueFullMatchSpecs.map((spec, i) => `
+                                                                        <div class="multi-match-item">
+                                                                            <div class="match-header">
+                                                                                <span class="match-index">${i < circledNumbers.length ? circledNumbers[i] : (i+1)}</span>
+                                                                                <span class="match-param">${highlightSpecText(spec.spec, spec.matchedSpecs, true)} ${(item.hasUnitMismatch || (!item.matched && !item.isFuzzyNameMatch)) && spec.unit ? `<span class="unit-display">(${spec.unit})</span>` : ''}</span>
+                                                                                <span style="color:${item.isFullMatch ? '#27ae60' : '#3498db'};font-weight:bold;">${item.isFullMatch ? '✓' : '🔧'}</span>
+                                                                            </div>
+                                                                            <div class="match-price-row">
+                                                                                <span class="match-price" data-original-price="${spec.price || ''}">${spec.price ? displayPriceWithMarkup(spec.price, getMarkupSettings().percentage, spec.originalPrice) : ''}</span>
+                                                                            </div>
+                                                                            <span class="match-source">来源: ${spec.source}</span>
+                                                                            <div class="match-actions">
+                                                                                <button class="use-price-btn" data-index="${index}" data-spec-id="${spec.id}">
+                                                                                    <i>💲</i> 使用此价格
+                                                                                </button>
+                                                                                <button class="note-param-btn" data-index="${index}" data-spec-id="${spec.id}">
+                                                                                    <i>📝</i> 备注此参数
+                                                                                </button>
+                                                                                ${isDeveloperMode ? `<button class="view-calculation-btn" data-index="${index}" data-spec-id="${spec.id}">
+                                                                                    <i>🔍</i> 查看计算详情
+                                                                                </button>` : ''}
+                                                                            </div>
+                                                                        </div>
+                                                                    `).join('')}
+                                                                </div>
+                                                            `;
+                                                        }
+                                                    } else {
+                                                        // 非完全匹配（包括规格匹配和部分匹配），使用原有的展开按钮逻辑
+                                                        let uniqueSpecs;
+                                                        
+                                                        // 对匹配项进行去重处理（基于产品名称、技术参数、单位和单价）
+                                                        uniqueSpecs = removeDuplicateSpecs(sortedSpecs);
+                                                        
+                                                        // 如果去重后只有一个匹配项，显示为单项匹配格式，并更新hasMultiMatch属性
+                                                        if (uniqueSpecs.length === 1) {
+                                                            // 更新hasMultiMatch属性为false
+                                                            results[index].hasMultiMatch = false;
+                                                            return `<div style="display:flex;align-items:center;gap:8px;">
+                                                                <span>${highlightSpecText(uniqueSpecs[0].spec, uniqueSpecs[0].matchedSpecs, false) || '无匹配数据'}</span>
+                                                                ${(item.hasUnitMismatch || (!item.matched && !item.isFuzzyNameMatch)) && uniqueSpecs[0].unit ? ` <span class="unit-display">(${uniqueSpecs[0].unit})</span>` : ''}
+                                                                ${item.isFullMatch ? '<span style="color:#27ae60;font-weight:bold;">✓</span>' : '<span style="color:#3498db;font-weight:bold;">🔧</span>'}
+                                                            </div>`;
+                                                                                                                } else {
+                                                            // 多个匹配项，使用折叠显示
+                                                            return `
+                                                                <div class="multi-match-container">
+                                                                    <div class="multi-match-preview" onclick="toggleMultiMatch(${index})">
+                                                                        <div class="best-match">
+                                                                            <span>${highlightSpecText(uniqueSpecs[0].spec, uniqueSpecs[0].matchedSpecs, false)}</span>
+                                                                        </div>
+                                                                        <button class="toggle-btn" id="toggle-${index}">▼</button>
+                                                                    </div>
+                                                                    <div class="multi-match-details" id="details-${index}">
+                                                                        ${uniqueSpecs.map((spec, i) => {
+                                                                            // 检查该项的单位是否匹配
+                                                                            const specUnitMismatch = spec.unit && item.demandUnit && isUnitMismatch(item.demandUnit, spec.unit);
+                                                                            return `
+                                                                            <div class="multi-match-item">
+                                                                                <div class="match-header">
+                                                                                    <span class="match-index">${i < circledNumbers.length ? circledNumbers[i] : (i+1)}</span>
+                                                                                    <span class="match-param">${highlightSpecText(spec.spec, spec.matchedSpecs, false)}</span>
+                                                                                    ${!item.isFullMatch && !item.isSpecMatch ? `<span class="match-score-badge ${(spec.matchScore || 0) >= 85 ? 'match-score-high' : (spec.matchScore || 0) >= 70 ? 'match-score-medium' : 'match-score-low'}">${spec.matchScore || 0}分</span>` : `<span style="color:${item.isFullMatch ? '#27ae60' : '#3498db'};font-weight:bold;">${item.isFullMatch ? '✓' : '🔧'}</span>`}
+                                                                                </div>
+                                                                                <div class="match-price-row">
+                                                                                    <span class="match-price" data-original-price="${spec.price || ''}">${spec.price ? displayPriceWithMarkup(spec.price, getMarkupSettings().percentage, spec.originalPrice) : ''}</span>
+                                                                                </div>
+                                                                                <span class="match-source">来源: ${spec.source}</span>
+                                                                                ${specUnitMismatch ? ` <span style="color:#e74c3c;">(${spec.unit || '无'})</span>` : ''}
+                                                                                <div class="match-actions">
+                                                                                    <button class="use-price-btn" data-index="${index}" data-spec-id="${spec.id}">
+                                                                                        <i>💲</i> 使用此价格
+                                                                                    </button>
+                                                                                    <button class="note-param-btn" data-index="${index}" data-spec-id="${spec.id}">
+                                                                                        <i>📝</i> 备注此参数
+                                                                                    </button>
+                                                                                    ${isDeveloperMode ? `<button class="view-calculation-btn" data-index="${index}" data-spec-id="${spec.id}" onclick="${item.isSpecMatch ? 'showSpecComparison' : 'showCalculationDetails'}(${index}, '${spec.id}')">
+                                                                                        <i>🔍</i> ${item.isSpecMatch ? '规格比对' : '查看计算详情'}
+                                                                                    </button>` : ''}
+                                                                                </div>
+                                                                            </div>
+                                                                        `}).join('')}
+                                                                    </div>
+                                                                </div>
+                                                            `;
+                                                        }
+                                                    }
+                                                })()
+                                                : 
+                                                // 单项匹配时根据匹配类型显示
+                                                `<div style="display:flex;align-items:center;gap:8px;">
+                                                    <span>${highlightSpecText(item.priceTechSpec[0]?.spec, item.priceTechSpec[0]?.matchedSpecs, item.isFullMatch) || '无匹配数据'}</span>
+                                                    ${(item.hasUnitMismatch || (!item.matched && !item.isFuzzyNameMatch)) && item.priceTechSpec[0]?.unit ? ` <span class="unit-display">(${item.priceTechSpec[0]?.unit})</span>` : ''}
+                                                    ${item.isFullMatch ? '<span style="color:#27ae60;font-weight:bold;">✓</span>' : ''}
+                                                </div>`
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="column-demand-spec">
+                                        <div class="tech-spec-content">
+                                            ${item.demandTechSpec}${(item.hasUnitMismatch || (!item.matched && !item.isFuzzyNameMatch)) && item.demandUnit ? `<span class="unit-display"> (${item.demandUnit})</span>` : ''}
+                                        </div>
+                                    </td>
+                                    <td class="column-price">
+                                        <input 
+                                            type="text" 
+                                            class="editable-cell price-input" 
+                                            data-index="${index}" 
+                                            data-field="price" 
+                                            value="${getMarkupSettings().enabled && getMarkupSettings().percentage > 0 ? formatPrice(calculateMarkupPrice(item.price, getMarkupSettings().percentage), item.originalPrice || item.price) : formatPrice(item.price, item.originalPrice || item.price)}"
+                                            ${!item.matched ? 'placeholder="无匹配价格"' : ''}
+                                            style="${!item.matched ? 'background-color: #fff4f4;' : ''}"
+                                        >
+                                    </td>
+                                    <td class="column-notes">
+                                        <div style="display:flex;align-items:center;gap:6px;">
+                                            ${item.matched && !item.hasMultiMatch ? `<button class="note-param-btn note-param-btn-single-row" data-index="${index}" data-spec-id="0" title="备注此参数"><i>📝</i></button>` : ''}
+                                            <input 
+                                                type="text" 
+                                                class="editable-cell notes-input" 
+                                                data-index="${index}" 
+                                                data-field="notes" 
+                                                value="${item.notes}"
+                                            >
+                                        </div>
+                                    </td>
+                                    <td class="column-copy">
+                                        <!-- 操作按钮已移至多匹配项中 -->
+                                    </td>
+                                </tr>
+                            `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            
+            resultsContainer.innerHTML = tableHTML;
+            
+            // 应用高亮显示
+            applySpecHighlight();
+            
+            // 更新调试按钮的可见性
+            updateDebugButtonsVisibility();
+
+            // 添加输入事件监听
+            document.querySelectorAll('.editable-cell').forEach(input => {
+                input.addEventListener('input', function() {
+                    const index = parseInt(this.getAttribute('data-index'));
+                    const field = this.getAttribute('data-field');
+                    const originalValue = results[index][field];
+                    const newValue = this.value;
+                    results[index][field] = newValue;
+
+                    // 如果是价格输入框，则清空编码、品牌、型号和厂家字段（无论输入什么值）
+                    if (field === 'price') {
+                        console.log('清空扩展字段 - 之前:', {
+                            code: results[index].code,
+                            brand1: results[index].brand1,
+                            model1: results[index].model1,
+                            manufacturer1: results[index].manufacturer1
+                        });
+                        
+                        results[index].code = '';
+                        results[index].brand1 = '';
+                        results[index].model1 = '';
+                        results[index].manufacturer1 = '';
+                        
+                        console.log('清空扩展字段 - 之后:', {
+                            code: results[index].code,
+                            brand1: results[index].brand1,
+                            model1: results[index].model1,
+                            manufacturer1: results[index].manufacturer1
+                        });
+                    }
+                    
+                    // 同步重复条目（手动输入时不传递extraFields，因为相关字段已被清空）
+                    syncDuplicateEntries(index, field, newValue, null);
+
+                    // 自动保存
+                    saveState();
+                    showAutoSaveIndicator();
+                });
+            });
+
+            // 添加放大镜搜索按钮事件监听
+            document.querySelectorAll('.search-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const index = parseInt(this.getAttribute('data-index'));
+                    const goodsName = this.getAttribute('data-goods');
+                    openBRegionSearchModal(index, goodsName);
+                });
+            });
+            
+            // 添加复制产品名称按钮事件
+            document.querySelectorAll('.copy-goods-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const goodsName = this.getAttribute('data-goods');
+                    navigator.clipboard.writeText(goodsName).then(() => {
+                        const originalHTML = this.innerHTML;
+                        this.innerHTML = '✓';
+                        setTimeout(() => {
+                            this.innerHTML = originalHTML;
+                        }, 1500);
+                    }).catch(err => {
+                        alert('复制失败: ' + err);
+                    });
+                });
+            });
+            
+            // 添加使用价格按钮事件
+            document.querySelectorAll('.use-price-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const rowIndex = parseInt(this.getAttribute('data-index'));
+                    const specId = parseInt(this.getAttribute('data-spec-id'));
+
+                    const specItem = results[rowIndex].priceTechSpec.find(item => item.id === specId);
+                    
+                    if (specItem) {
+                        // 更新价格
+                        results[rowIndex].price = specItem.price;
+                        
+                        // 更新编码、品牌、型号和厂家字段
+                        results[rowIndex].code = specItem.code || '';
+                        results[rowIndex].brand1 = specItem.brand1 || '';
+                        results[rowIndex].model1 = specItem.model1 || '';
+                        results[rowIndex].manufacturer1 = specItem.manufacturer1 || '';
+                        results[rowIndex].code2 = specItem.code2 || '';
+                        results[rowIndex].brand2 = specItem.brand2 || '';
+                        results[rowIndex].model2 = specItem.model2 || '';
+                        results[rowIndex].manufacturer2 = specItem.manufacturer2 || '';
+                        results[rowIndex].code3 = specItem.code3 || '';
+                        results[rowIndex].brand3 = specItem.brand3 || '';
+                        results[rowIndex].model3 = specItem.model3 || '';
+                        results[rowIndex].manufacturer3 = specItem.manufacturer3 || '';
+                        results[rowIndex].code4 = specItem.code4 || '';
+                        results[rowIndex].brand4 = specItem.brand4 || '';
+                        results[rowIndex].model4 = specItem.model4 || '';
+                        results[rowIndex].manufacturer4 = specItem.manufacturer4 || '';
+
+                        // 更新价格输入框
+                        const priceInput = document.querySelector(`.price-input[data-index="${rowIndex}"]`);
+                        if (priceInput) {
+                            const settings = getMarkupSettings();
+                            if (settings.enabled && settings.percentage > 0) {
+                                const markupPrice = calculateMarkupPrice(specItem.price, settings.percentage);
+                                priceInput.value = formatPrice(markupPrice, specItem.originalPrice);
+                            } else {
+                                priceInput.value = formatPrice(specItem.price, specItem.originalPrice);
+                            }
+                        }
+                        
+                        // 更新选中项标记，保留所有匹配项
+                        results[rowIndex].selectedSpecId = specItem.id;
+                        // 存储选中的价目表技术参数，用于导出
+                        results[rowIndex].selectedPriceTechSpec = specItem.spec || '';
+
+                        // 同步重复条目的价格和相关信息
+                        syncDuplicateEntries(rowIndex, 'price', specItem.price, {
+                            code: specItem.code || '',
+                            brand1: specItem.brand1 || '',
+                            model1: specItem.model1 || '',
+                            manufacturer1: specItem.manufacturer1 || '',
+                            code2: specItem.code2 || '',
+                            brand2: specItem.brand2 || '',
+                            model2: specItem.model2 || '',
+                            manufacturer2: specItem.manufacturer2 || '',
+                            code3: specItem.code3 || '',
+                            brand3: specItem.brand3 || '',
+                            model3: specItem.model3 || '',
+                            manufacturer3: specItem.manufacturer3 || '',
+                            code4: specItem.code4 || '',
+                            brand4: specItem.brand4 || '',
+                            model4: specItem.model4 || '',
+                            manufacturer4: specItem.manufacturer4 || ''
+                        });
+
+                        // 自动保存
+                        saveState();
+                        showAutoSaveIndicator();
+
+                        // 重新渲染多匹配项显示，标记选中项
+                        if (results[rowIndex].hasMultiMatch) {
+                            updateMultiMatchDisplay(rowIndex, results[rowIndex]);
+                        } else {
+                            // 视觉反馈 - 按钮变化
+                            this.innerHTML = '<i>✓</i> 已应用价格';
+                            this.style.backgroundColor = '#27ae60';
+                            setTimeout(() => {
+                                this.innerHTML = '<i>💲</i> 使用此价格';
+                                this.style.backgroundColor = '';
+                            }, 1500);
+                        }
+
+                        // 视觉反馈 - 行边框闪烁
+                        const currentRowElement = document.querySelector(`.results-table tbody tr:nth-child(${rowIndex + 1})`);
+                        if (currentRowElement) {
+                            currentRowElement.classList.add('price-updated');
+                            setTimeout(() => {
+                                currentRowElement.classList.remove('price-updated');
+                            }, 1500);
+                        }
+                    }
+                });
+            });
+            
+            // 添加备注此参数按钮事件
+            document.querySelectorAll('.note-param-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const rowIndex = parseInt(this.getAttribute('data-index'));
+                    const specId = parseInt(this.getAttribute('data-spec-id'));
+                    
+                    const specItem = results[rowIndex].priceTechSpec.find(item => item.id === specId);
+                    
+                    if (specItem) {
+                        // 将技术参数写入备注列
+                        results[rowIndex].notes = specItem.spec;
+                        document.querySelector(`.notes-input[data-index="${rowIndex}"]`).value = specItem.spec;
+                        
+                        // 自动保存
+                        saveState();
+                        showAutoSaveIndicator();
+                        
+                        // 视觉反馈
+                        this.innerHTML = '<i>✓</i>';
+                        this.style.backgroundColor = '#27ae60';
+                        setTimeout(() => {
+                            this.innerHTML = '<i>📝</i>';
+                            this.style.backgroundColor = '';
+                        }, 1500);
+                    }
+                });
+            });
+            
+
+            
+
+        }

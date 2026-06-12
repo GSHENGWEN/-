@@ -1,0 +1,192 @@
+            // 添加输入事件监听
+            document.querySelectorAll('.editable-cell').forEach(input => {
+                input.addEventListener('input', function() {
+                    const index = parseInt(this.getAttribute('data-index'));
+                    const field = this.getAttribute('data-field');
+                    const originalValue = results[index][field];
+                    const newValue = this.value;
+                    results[index][field] = newValue;
+
+                    // 如果是价格输入框，则清空编码、品牌、型号和厂家字段（无论输入什么值）
+                    if (field === 'price') {
+                        console.log('清空扩展字段 - 之前:', {
+                            code: results[index].code,
+                            brand1: results[index].brand1,
+                            model1: results[index].model1,
+                            manufacturer1: results[index].manufacturer1
+                        });
+                        
+                        results[index].code = '';
+                        results[index].brand1 = '';
+                        results[index].model1 = '';
+                        results[index].manufacturer1 = '';
+                        
+                        console.log('清空扩展字段 - 之后:', {
+                            code: results[index].code,
+                            brand1: results[index].brand1,
+                            model1: results[index].model1,
+                            manufacturer1: results[index].manufacturer1
+                        });
+                    }
+                    
+                    // 同步重复条目（手动输入时不传递extraFields，因为相关字段已被清空）
+                    syncDuplicateEntries(index, field, newValue, null);
+
+                    // 自动保存
+                    saveState();
+                    showAutoSaveIndicator();
+                });
+            });
+
+            // 添加放大镜搜索按钮事件监听
+            document.querySelectorAll('.search-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const index = parseInt(this.getAttribute('data-index'));
+                    const goodsName = this.getAttribute('data-goods');
+                    openBRegionSearchModal(index, goodsName);
+                });
+            });
+            
+            // 添加复制产品名称按钮事件
+            document.querySelectorAll('.copy-goods-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const goodsName = this.getAttribute('data-goods');
+                    navigator.clipboard.writeText(goodsName).then(() => {
+                        const originalHTML = this.innerHTML;
+                        this.innerHTML = '✓';
+                        setTimeout(() => {
+                            this.innerHTML = originalHTML;
+                        }, 1500);
+                    }).catch(err => {
+                        alert('复制失败: ' + err);
+                    });
+                });
+            });
+            
+            // 添加使用价格按钮事件
+            document.querySelectorAll('.use-price-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const rowIndex = parseInt(this.getAttribute('data-index'));
+                    const specId = parseInt(this.getAttribute('data-spec-id'));
+
+                    const specItem = results[rowIndex].priceTechSpec.find(item => item.id === specId);
+                    
+                    if (specItem) {
+                        // 更新价格
+                        results[rowIndex].price = specItem.price;
+                        
+                        // 更新编码、品牌、型号和厂家字段
+                        results[rowIndex].code = specItem.code || '';
+                        results[rowIndex].brand1 = specItem.brand1 || '';
+                        results[rowIndex].model1 = specItem.model1 || '';
+                        results[rowIndex].manufacturer1 = specItem.manufacturer1 || '';
+                        results[rowIndex].code2 = specItem.code2 || '';
+                        results[rowIndex].brand2 = specItem.brand2 || '';
+                        results[rowIndex].model2 = specItem.model2 || '';
+                        results[rowIndex].manufacturer2 = specItem.manufacturer2 || '';
+                        results[rowIndex].code3 = specItem.code3 || '';
+                        results[rowIndex].brand3 = specItem.brand3 || '';
+                        results[rowIndex].model3 = specItem.model3 || '';
+                        results[rowIndex].manufacturer3 = specItem.manufacturer3 || '';
+                        results[rowIndex].code4 = specItem.code4 || '';
+                        results[rowIndex].brand4 = specItem.brand4 || '';
+                        results[rowIndex].model4 = specItem.model4 || '';
+                        results[rowIndex].manufacturer4 = specItem.manufacturer4 || '';
+
+                        // 更新价格输入框
+                        const priceInput = document.querySelector(`.price-input[data-index="${rowIndex}"]`);
+                        if (priceInput) {
+                            const settings = getMarkupSettings();
+                            if (settings.enabled && settings.percentage > 0) {
+                                const markupPrice = calculateMarkupPrice(specItem.price, settings.percentage);
+                                priceInput.value = formatPrice(markupPrice, specItem.originalPrice);
+                            } else {
+                                priceInput.value = formatPrice(specItem.price, specItem.originalPrice);
+                            }
+                        }
+                        
+                        // 更新选中项标记，保留所有匹配项
+                        results[rowIndex].selectedSpecId = specItem.id;
+                        // 存储选中的价目表技术参数，用于导出
+                        results[rowIndex].selectedPriceTechSpec = specItem.spec || '';
+
+                        // 同步重复条目的价格和相关信息
+                        syncDuplicateEntries(rowIndex, 'price', specItem.price, {
+                            code: specItem.code || '',
+                            brand1: specItem.brand1 || '',
+                            model1: specItem.model1 || '',
+                            manufacturer1: specItem.manufacturer1 || '',
+                            code2: specItem.code2 || '',
+                            brand2: specItem.brand2 || '',
+                            model2: specItem.model2 || '',
+                            manufacturer2: specItem.manufacturer2 || '',
+                            code3: specItem.code3 || '',
+                            brand3: specItem.brand3 || '',
+                            model3: specItem.model3 || '',
+                            manufacturer3: specItem.manufacturer3 || '',
+                            code4: specItem.code4 || '',
+                            brand4: specItem.brand4 || '',
+                            model4: specItem.model4 || '',
+                            manufacturer4: specItem.manufacturer4 || ''
+                        });
+
+                        // 自动保存
+                        saveState();
+                        showAutoSaveIndicator();
+
+                        // 重新渲染多匹配项显示，标记选中项
+                        if (results[rowIndex].hasMultiMatch) {
+                            updateMultiMatchDisplay(rowIndex, results[rowIndex]);
+                        } else {
+                            // 视觉反馈 - 按钮变化
+                            this.innerHTML = '<i>✓</i> 已应用价格';
+                            this.style.backgroundColor = '#27ae60';
+                            setTimeout(() => {
+                                this.innerHTML = '<i>💲</i> 使用此价格';
+                                this.style.backgroundColor = '';
+                            }, 1500);
+                        }
+
+                        // 视觉反馈 - 行边框闪烁
+                        const currentRowElement = document.querySelector(`.results-table tbody tr:nth-child(${rowIndex + 1})`);
+                        if (currentRowElement) {
+                            currentRowElement.classList.add('price-updated');
+                            setTimeout(() => {
+                                currentRowElement.classList.remove('price-updated');
+                            }, 1500);
+                        }
+                    }
+                });
+            });
+            
+            // 添加备注此参数按钮事件
+            document.querySelectorAll('.note-param-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const rowIndex = parseInt(this.getAttribute('data-index'));
+                    const specId = parseInt(this.getAttribute('data-spec-id'));
+                    
+                    const specItem = results[rowIndex].priceTechSpec.find(item => item.id === specId);
+                    
+                    if (specItem) {
+                        // 将技术参数写入备注列
+                        results[rowIndex].notes = specItem.spec;
+                        document.querySelector(`.notes-input[data-index="${rowIndex}"]`).value = specItem.spec;
+                        
+                        // 自动保存
+                        saveState();
+                        showAutoSaveIndicator();
+                        
+                        // 视觉反馈
+                        this.innerHTML = '<i>✓</i>';
+                        this.style.backgroundColor = '#27ae60';
+                        setTimeout(() => {
+                            this.innerHTML = '<i>📝</i>';
+                            this.style.backgroundColor = '';
+                        }, 1500);
+                    }
+                });
+            });
+            
+
+            
+
